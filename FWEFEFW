@@ -1,0 +1,486 @@
+-- deps: Delta executor (Mobile Optimized)
+-- env: none
+-- file: luabx_mobile_v2.lua
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local SoundService = game:GetService("SoundService")
+local Workspace = game:GetService("Workspace")
+
+local lp = Players.LocalPlayer
+local pg = lp:WaitForChild("PlayerGui")
+local Camera = workspace.CurrentCamera
+
+if pg:FindFirstChild("LuaRBX_MobileV2") then pg.LuaRBX_MobileV2:Destroy() end
+
+--========================
+-- CONFIG
+--========================
+local Config = { Theme = 1 }
+local function SaveConfig()
+    if writefile then pcall(function() writefile("LuaRBX_Mobile.json", HttpService:JSONEncode(Config)) end) end
+end
+local function LoadConfig()
+    if isfile and isfile("LuaRBX_Mobile.json") then
+        local ok, data = pcall(function() return HttpService:JSONDecode(readfile("LuaRBX_Mobile.json")) end)
+        if ok and data then Config = data end
+    end
+end
+LoadConfig()
+
+--========================
+-- THEME
+--========================
+local PRESETS = {
+    {Name = "Purple", Accent = Color3.fromRGB(150, 100, 255), Bg = Color3.fromRGB(20, 15, 25)},
+    {Name = "Orange", Accent = Color3.fromRGB(255, 140, 40), Bg = Color3.fromRGB(25, 25, 28)},
+    {Name = "Blue", Accent = Color3.fromRGB(60, 150, 255), Bg = Color3.fromRGB(20, 25, 35)},
+    {Name = "Red", Accent = Color3.fromRGB(255, 60, 60), Bg = Color3.fromRGB(30, 20, 20)},
+}
+local CURRENT = {Accent = PRESETS[Config.Theme].Accent, Bg = PRESETS[Config.Theme].Bg}
+local ThemeObjects = {Accents = {}, Backgrounds = {}}
+
+local function tween(obj, props, time)
+    local t = TweenService:Create(obj, TweenInfo.new(time or 0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), props)
+    t:Play() return t
+end
+
+local function mk(class, props)
+    local inst = Instance.new(class)
+    for k,v in pairs(props or {}) do inst[k] = v end
+    return inst
+end
+
+local function SetTheme(idx)
+    CURRENT.Accent = PRESETS[idx].Accent
+    CURRENT.Bg = PRESETS[idx].Bg
+    Config.Theme = idx
+    SaveConfig()
+    for _, obj in pairs(ThemeObjects.Backgrounds) do tween(obj, {BackgroundColor3 = CURRENT.Bg}) end
+    for _, obj in pairs(ThemeObjects.Accents) do
+        if obj:IsA("TextLabel") or obj:IsA("TextButton") then tween(obj, {TextColor3 = CURRENT.Accent})
+        elseif obj:IsA("UIStroke") then tween(obj, {Color = CURRENT.Accent})
+        else tween(obj, {BackgroundColor3 = CURRENT.Accent}) end
+    end
+end
+
+--========================
+-- GUI
+--========================
+local gui = mk("ScreenGui", {Name = "LuaRBX_MobileV2", ResetOnSpawn = false, IgnoreGuiInset = true, Parent = pg, DisplayOrder = 100})
+
+-- FOV Circle
+local FovGui = mk("ScreenGui", {Name = "FOV_Mobile", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 99, IgnoreGuiInset = true})
+local FovCircle = mk("Frame", {Name = "FOV", BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 240, 0, 240), ZIndex = 10, Parent = FovGui})
+mk("UICorner", {Parent = FovCircle, CornerRadius = UDim.new(1, 0)})
+local FovStroke = mk("UIStroke", {Color = Color3.fromRGB(100,100,100), Thickness = 2, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = FovCircle})
+local FovDot = mk("Frame", {Size = UDim2.new(0, 6, 0, 6), Position = UDim2.new(0.5, -3, 0.5, -3), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.4, BorderSizePixel = 0, ZIndex = 11, Parent = FovCircle})
+mk("UICorner", {Parent = FovDot, CornerRadius = UDim.new(1, 0)})
+
+-- Main Window
+local window = mk("Frame", {Name = "Main", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 400), BackgroundColor3 = CURRENT.Bg, BackgroundTransparency = 0.02, Active = true, ClipsDescendants = true, Parent = gui})
+mk("UICorner", {Parent=window, CornerRadius=UDim.new(0,12)})
+table.insert(ThemeObjects.Backgrounds, window)
+
+local top = mk("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 48), Parent = window})
+mk("TextLabel", {Text = "LuaRBX Mobile", Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.fromRGB(240,240,240), BackgroundTransparency = 1, Position = UDim2.new(0, 12, 0, 0), Size = UDim2.new(0, 100, 1, 0), Parent = top})
+local minBtn = mk("TextButton", {Text = "-", Font=Enum.Font.GothamBold, TextSize=22, TextColor3=Color3.fromRGB(150,150,150), BackgroundTransparency=1, AnchorPoint=Vector2.new(1,0.5), Position=UDim2.new(1,-12,0.5,0), Size=UDim2.fromOffset(36,36), Parent=top})
+local topSep = mk("Frame", {BackgroundColor3 = Color3.fromRGB(60,60,65), BorderSizePixel=0, Position=UDim2.new(0,0,0,48), Size=UDim2.new(1,0,0,1), Parent=window})
+
+local content = mk("Frame", {BackgroundTransparency = 1, Position=UDim2.new(0,0,0,49), Size=UDim2.new(1,0,1,-49), Parent=window})
+local sidebar = mk("Frame", {BackgroundTransparency=1, Size=UDim2.new(0,100,1,0), Parent=content})
+local pagesHost = mk("Frame", {BackgroundTransparency=1, Position=UDim2.new(0,100,0,0), Size=UDim2.new(1,-100,1,0), Parent=content})
+local tabContainer = mk("Frame", {BackgroundTransparency=1, Size=UDim2.new(1,0,1,0), Parent=sidebar})
+mk("UIListLayout", {Parent=tabContainer, SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,4)})
+mk("UIPadding", {Parent=tabContainer, PaddingTop=UDim.new(0,6), PaddingLeft=UDim.new(0,6)})
+
+local tabs = {}
+local function createTab(name, parent)
+    local btn = mk("TextButton", {Text = name, Font=Enum.Font.GothamMedium, TextSize=11, TextColor3=Color3.fromRGB(150,150,150), BackgroundTransparency=1, Size=UDim2.new(1,0,0,34), TextXAlignment=Enum.TextXAlignment.Left, Parent=parent or tabContainer})
+    mk("UIPadding", {Parent=btn, PaddingLeft=UDim.new(0, 10)})
+    local ind = mk("Frame", {BackgroundColor3 = CURRENT.Accent, Size = UDim2.new(0, 3, 0, 0), Position = UDim2.new(0, -6, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BorderSizePixel = 0, BackgroundTransparency = 1, Parent = btn})
+    mk("UICorner", {Parent=ind, CornerRadius=UDim.new(1,0)})
+    table.insert(ThemeObjects.Accents, ind)
+    local page = mk("ScrollingFrame", {Visible=false, BackgroundTransparency=1, Size=UDim2.fromScale(1,1), CanvasSize=UDim2.new(0,0,0,0), AutomaticCanvasSize=Enum.AutomaticSize.Y, ScrollBarThickness=2, ScrollBarImageColor3=Color3.fromRGB(150,150,150), BorderSizePixel=0, Parent=pagesHost})
+    mk("UIListLayout", {Parent=page, SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,6)})
+    mk("UIPadding", {Parent=page, PaddingTop=UDim.new(0,6), PaddingLeft=UDim.new(0,6), PaddingRight=UDim.new(0,4)})
+    btn.TouchTap:Connect(function()
+        for _,t in pairs(tabs) do
+            tween(t.Btn, {TextColor3=Color3.fromRGB(150,150,150)})
+            tween(t.Ind, {Size=UDim2.new(0,3,0,0), BackgroundTransparency=1})
+            t.Page.Visible = false
+        end
+        tween(btn, {TextColor3=CURRENT.Accent})
+        tween(ind, {Size=UDim2.new(0,3,0,16), BackgroundTransparency=0})
+        page.Visible = true
+    end)
+    table.insert(tabs, {Btn=btn, Page=page, Ind=ind})
+    return page
+end
+
+local function createSwitch(parent, text, callback)
+    local c = mk("Frame", {BackgroundColor3 = Color3.fromRGB(35,35,38), Size=UDim2.new(1,-6,0,46), Parent=parent})
+    mk("UICorner", {Parent=c, CornerRadius=UDim.new(0,8)})
+    mk("TextLabel", {Text = text, Font=Enum.Font.GothamMedium, TextSize=12, TextColor3=Color3.fromRGB(240,240,240), BackgroundTransparency=1, Position=UDim2.new(0,10,0,0), Size=UDim2.new(0.62,0,1,0), TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true, Parent=c})
+    local sw = mk("TextButton", {Text = "", AutoButtonColor=false, BackgroundColor3=Color3.fromRGB(50,50,55), AnchorPoint=Vector2.new(1,0.5), Position=UDim2.new(1,-10,0.5,0), Size=UDim2.fromOffset(44, 24), Parent=c})
+    mk("UICorner", {Parent=sw, CornerRadius=UDim.new(1,0)})
+    local circ = mk("Frame", {BackgroundColor3 = Color3.new(1,1,1), Size=UDim2.fromOffset(16,16), AnchorPoint=Vector2.new(0,0.5), Position=UDim2.new(0,4,0.5,0), Parent=sw})
+    mk("UICorner", {Parent=circ, CornerRadius=UDim.new(1,0)})
+    local on = false
+    local function toggle()
+        on = not on
+        if on then tween(sw, {BackgroundColor3 = CURRENT.Accent}) tween(circ, {Position = UDim2.new(1, -20, 0.5, 0)})
+        else tween(sw, {BackgroundColor3 = Color3.fromRGB(50,50,55)}) tween(circ, {Position = UDim2.new(0, 4, 0.5, 0)}) end
+        if callback then callback(on) end
+    end
+    sw.TouchTap:Connect(toggle)
+end
+
+local function createSlider(parent, text, min, max, def, callback)
+    local c = mk("Frame", {BackgroundColor3=Color3.fromRGB(35,35,38), Size=UDim2.new(1,-6,0,46), Parent=parent})
+    mk("UICorner", {Parent=c, CornerRadius=UDim.new(0,8)})
+    mk("TextLabel", {Text=text, Font=Enum.Font.GothamMedium, TextSize=12, TextColor3=Color3.fromRGB(240,240,240), BackgroundTransparency=1, Position=UDim2.new(0,10,0,0), Size=UDim2.new(1,-60,1,0), TextXAlignment=Enum.TextXAlignment.Left, Parent=c})
+    local valLabel = mk("TextLabel", {Text=tostring(def), Font=Enum.Font.GothamBold, TextSize=13, TextColor3=CURRENT.Accent, BackgroundColor3=Color3.fromRGB(25,25,28), Size=UDim2.new(0,48,0,24), AnchorPoint=Vector2.new(1,0.5), Position=UDim2.new(1,-10,0.5,0), BackgroundTransparency=0.3, Parent=c})
+    mk("UICorner", {Parent=valLabel, CornerRadius=UDim.new(0,6)})
+    local val = def
+    valLabel.TouchTap:Connect(function()
+        local step = 1
+        val = math.clamp(val + step, min, max)
+        valLabel.Text = tostring(val)
+        if callback then callback(val) end
+    end)
+end
+
+--========================
+-- AIMBOT SETTINGS
+--========================
+local AimSettings = {
+    Enabled = false,
+    FOV = 120,
+    Smooth = 0.35,
+    Prediction = 0.12,
+    TeamCheck = false,
+}
+local AimActive = false
+local CurrentTarget = nil
+local TargetLock = false
+local RayParams = RaycastParams.new()
+RayParams.FilterType = Enum.RaycastFilterType.Exclude
+RayParams.IgnoreWater = true
+
+-- AIM BUTTON (FLOATING)
+local aimBtn = mk("TextButton", {
+    Text = "AIM",
+    Font = Enum.Font.GothamBold,
+    TextSize = 18,
+    TextColor3 = Color3.fromRGB(255, 255, 255),
+    BackgroundColor3 = Color3.fromRGB(60, 60, 65),
+    Size = UDim2.fromOffset(90, 90),
+    Position = UDim2.new(1, -100, 1, -160),
+    AnchorPoint = Vector2.new(1, 1),
+    Parent = gui,
+    ZIndex = 200
+})
+mk("UICorner", {Parent = aimBtn, CornerRadius = UDim.new(1, 0)})
+local aimStroke = mk("UIStroke", {Parent = aimBtn, Color = CURRENT.Accent, Thickness = 3, Transparency = 0.2})
+
+aimBtn.TouchTap:Connect(function()
+    AimActive = not AimActive
+    if AimActive then
+        aimBtn.BackgroundColor3 = CURRENT.Accent
+        aimBtn.Text = "ON"
+        aimStroke.Color = Color3.fromRGB(255, 60, 60)
+    else
+        aimBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 65)
+        aimBtn.Text = "AIM"
+        aimStroke.Color = CURRENT.Accent
+        TargetLock = false
+        CurrentTarget = nil
+    end
+end)
+
+-- LOCK BUTTON
+local lockBtn = mk("TextButton", {
+    Text = "LOCK",
+    Font = Enum.Font.GothamBold,
+    TextSize = 14,
+    TextColor3 = Color3.fromRGB(255, 255, 255),
+    BackgroundColor3 = Color3.fromRGB(40, 40, 45),
+    Size = UDim2.fromOffset(70, 40),
+    Position = UDim2.new(1, -100, 1, -95),
+    AnchorPoint = Vector2.new(1, 1),
+    Parent = gui,
+    ZIndex = 200
+})
+mk("UICorner", {Parent = lockBtn, CornerRadius = UDim.new(0, 8)})
+
+lockBtn.TouchTap:Connect(function()
+    TargetLock = not TargetLock
+    if TargetLock then
+        lockBtn.BackgroundColor3 = Color3.fromRGB(255, 140, 40)
+        lockBtn.Text = "LOCKED"
+    else
+        lockBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 45)
+        lockBtn.Text = "LOCK"
+    end
+end)
+
+--========================
+-- AIMBOT LOGIC
+--========================
+local function GetCharacter(p)
+    local c = p.Character
+    if not c or not c.Parent then return nil end
+    local h = c:FindFirstChildOfClass("Humanoid")
+    if not h or h.Health <= 0 then return nil end
+    return c
+end
+
+local function GetBestPart(char)
+    for _, name in ipairs({"Head", "UpperTorso", "HumanoidRootPart"}) do
+        local part = char:FindFirstChild(name)
+        if part and part:IsA("BasePart") then return part end
+    end
+    return nil
+end
+
+local function GetCrosshair()
+    local vp = Camera.ViewportSize
+    return vp.X * 0.5, vp.Y * 0.5
+end
+
+local function SelectTarget()
+    if not AimSettings.Enabled then return nil end
+    local camPos = Camera.CFrame.Position
+    local cx, cy = GetCrosshair()
+    local best, bestScore = nil, math.huge
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p == lp then continue end
+        if AimSettings.TeamCheck and lp.Team and p.Team and lp.Team == p.Team then continue end
+        
+        local char = GetCharacter(p)
+        if not char then continue end
+        
+        local part = GetBestPart(char)
+        if not part then continue end
+
+        local vel = part.AssemblyLinearVelocity or Vector3.zero
+        local predicted = part.Position + vel * AimSettings.Prediction
+        local screen, onScreen = Camera:WorldToViewportPoint(predicted)
+        if not onScreen then continue end
+
+        local dx = screen.X - cx
+        local dy = screen.Y - cy
+        local dist = math.sqrt(dx * dx + dy * dy)
+        if dist > AimSettings.FOV then continue end
+
+        local score = dist
+        if score < bestScore then
+            bestScore = score
+            best = {Part = part, Position = predicted, ScreenX = screen.X, ScreenY = screen.Y}
+        end
+    end
+    return best
+end
+
+local function SmoothAim(target)
+    if not target or not target.Part then return end
+    
+    local cx, cy = GetCrosshair()
+    local dx = target.ScreenX - cx
+    local dy = target.ScreenY - cy
+    
+    local smooth = AimSettings.Smooth
+    local moveX = dx * smooth
+    local moveY = dy * smooth
+    
+    local sensitivity = 0.0015
+    local newCFrame = Camera.CFrame * CFrame.Angles(-moveY * sensitivity, moveX * sensitivity, 0)
+    Camera.CFrame = newCFrame
+end
+
+-- Main loop
+local lastUpdate = 0
+RunService.RenderStepped:Connect(function(deltaTime)
+    -- Throttle for mobile performance
+    lastUpdate = lastUpdate + deltaTime
+    if lastUpdate < 0.03 then return end
+    lastUpdate = 0
+    
+    if not AimActive or not AimSettings.Enabled then
+        FovStroke.Color = Color3.fromRGB(100,100,100)
+        CurrentTarget = nil
+        return
+    end
+    
+    local target = SelectTarget()
+    if target then
+        CurrentTarget = target
+        FovStroke.Color = Color3.fromRGB(255, 60, 60)  -- RED when targeting
+        if not TargetLock or not CurrentTarget then
+            SmoothAim(target)
+        end
+    else
+        CurrentTarget = nil
+        FovStroke.Color = CURRENT.Accent  -- Normal color
+    end
+end)
+
+--========================
+-- ESP (SIMPLIFIED)
+--========================
+local EspSettings = {Enabled = false, Distance = true, MaxDist = 100}
+local TEAM_COLORS = {
+    ["civilian"] = Color3.fromRGB(50, 205, 50),
+    ["border"] = Color3.fromRGB(255, 215, 0),
+    ["police"] = Color3.fromRGB(0, 100, 255),
+    ["fbi"] = Color3.fromRGB(30, 30, 30),
+    ["swat"] = Color3.fromRGB(0, 0, 139),
+}
+
+local function getTeamColor(p)
+    local team = p.Team
+    if not team then return TEAM_COLORS["civilian"] end
+    local lname = team.Name:lower()
+    for key, color in pairs(TEAM_COLORS) do
+        if lname:find(key) then return color end
+    end
+    return CURRENT.Accent
+end
+
+local function UpdateESP()
+    if not EspSettings.Enabled then return end
+    local camPos = Camera.CFrame.Position
+    
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p == lp then continue end
+        local char = p.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then continue end
+        
+        local dist = (camPos - root.Position).Magnitude
+        if dist > EspSettings.MaxDist * 10 then continue end
+        
+        local highlight = char:FindFirstChildOfClass("Highlight")
+        if not highlight then
+            highlight = Instance.new("Highlight")
+            highlight.Parent = char
+        end
+        highlight.FillColor = getTeamColor(p)
+        highlight.FillTransparency = 0.6
+        
+        -- Billboard for name
+        local head = char:FindFirstChild("Head")
+        if head and EspSettings.Distance then
+            local bill = head:FindFirstChild("EspBill")
+            if not bill then
+                bill = Instance.new("BillboardGui")
+                bill.Name = "EspBill"
+                bill.Adornee = head
+                bill.Size = UDim2.new(0, 120, 0, 40)
+                bill.StudsOffset = Vector3.new(0, 3, 0)
+                bill.Parent = head
+                local lbl = Instance.new("TextLabel")
+                lbl.Name = "EspText"
+                lbl.Size = UDim2.new(1, 0, 1, 0)
+                lbl.BackgroundTransparency = 1
+                lbl.TextStrokeTransparency = 0.5
+                lbl.TextSize = 12
+                lbl.Font = Enum.Font.GothamBold
+                lbl.Parent = bill
+            end
+            bill.EspText.Text = string.format("%s [%dm]", p.DisplayName, math.floor(dist))
+            bill.EspText.TextColor3 = getTeamColor(p)
+        end
+    end
+end
+
+task.spawn(function()
+    while true do
+        pcall(UpdateESP)
+        task.wait(0.5)
+    end
+end)
+
+--========================
+-- TABS CONTENT
+--========================
+local pAim = createTab("AIM")
+createSwitch(pAim, "Aimbot Enabled", function(v) AimSettings.Enabled = v end)
+createSwitch(pAim, "Team Check", function(v) AimSettings.TeamCheck = v end)
+createSlider(pAim, "FOV Radius", 50, 300, 120, function(v) AimSettings.FOV = v end)
+createSlider(pAim, "Smoothness", 10, 100, 35, function(v) AimSettings.Smooth = v / 100 end)
+createSlider(pAim, "Prediction", 0, 50, 12, function(v) AimSettings.Prediction = v / 100 end)
+
+local pEsp = createTab("ESP")
+createSwitch(pEsp, "Player ESP", function(v) EspSettings.Enabled = v end)
+createSwitch(pEsp, "Show Distance", function(v) EspSettings.Distance = v end)
+createSlider(pEsp, "Max Distance", 50, 500, 100, function(v) EspSettings.MaxDist = v end)
+
+local pSettings = createTab("Settings")
+local pal = mk("Frame", {BackgroundTransparency=1, Size=UDim2.new(1,-6,0,40), Parent=pSettings})
+mk("UIListLayout", {Parent=pal, FillDirection=Enum.FillDirection.Horizontal, Padding=UDim.new(0,8)})
+mk("UIPadding", {Parent=pal, PaddingTop=UDim.new(0,6)})
+for i, theme in ipairs(PRESETS) do
+    local btn = mk("TextButton", {Text = "", BackgroundColor3 = theme.Accent, Size = UDim2.new(0, 32, 0, 32), AutoButtonColor = false, Parent = pal})
+    mk("UICorner", {Parent=btn, CornerRadius=UDim.new(1,0)})
+    btn.TouchTap:Connect(function() SetTheme(i) end)
+end
+
+--========================
+-- INIT
+--========================
+task.delay(0.1, function()
+    tabs[1].Btn.TextColor3 = CURRENT.Accent
+    tabs[1].Page.Visible = true
+    tabs[1].Ind.Size = UDim2.new(0,3,0,16)
+    tabs[1].Ind.BackgroundTransparency = 0
+end)
+
+-- Update FOV size
+local function updateFOV()
+    local size = AimSettings.FOV * 2
+    FovCircle.Size = UDim2.new(0, size, 0, size)
+end
+updateFOV()
+
+-- Minimize
+local minimized = false
+minBtn.TouchTap:Connect(function()
+    minimized = not minimized
+    if minimized then
+        window.Size = UDim2.fromOffset(360, 48)
+        content.Visible = false
+        minBtn.Text = "+"
+    else
+        window.Size = UDim2.fromOffset(360, 400)
+        task.delay(0.2, function() content.Visible = true end)
+        minBtn.Text = "-"
+    end
+end)
+
+-- Drag
+local dragging = false
+local dragStart, startPos
+window.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = i.Position
+        startPos = window.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(i)
+    if dragging and i.UserInputType == Enum.UserInputType.Touch then
+        local d = i.Position - dragStart
+        window.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.Touch then dragging = false end
+end)
+
+print("[LuaRBX Mobile v2] Loaded")
